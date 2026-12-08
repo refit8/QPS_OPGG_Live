@@ -226,7 +226,7 @@
       '<button type="button" data-sb="discard">Discard</button><button type="button" data-sb="save" class="r8-sb-save">Save changes</button>' +
       (withClear ? '<button type="button" data-sb="clear" class="r8-sb-clear" title="Remove all your edits and restore the original data">Clear all changes</button>' : '') + '</div>';
   }
-  /* Saved edits not yet submitted for review (submission is local for now; the server will receive it later) */
+  /* Saved edits not yet submitted for review (submitted = sent to the Supabase submissions table) */
   function unsubmitted() {
     var a = 0, f = 0;
     Object.keys(overlay.edits).forEach(function (id) {
@@ -272,13 +272,43 @@
   function submitAll() {
     var t = allDrafts(), u = unsubmitted();
     if (t.fields || !u.fields) return;
-    if (!confirm('Submit ' + plural(u.fields, 'change') + ' on ' + plural(u.assets, 'asset') + ' for review?\n\nAn admin will review each change and decide whether to apply it. (Preview: submissions are not sent to a server yet.)')) return;
-    meta.submitted = {};
-    Object.keys(overlay.edits).forEach(function (id) { meta.submitted[id] = clone(overlay.edits[id]); });
-    meta.submittedAt = new Date().toISOString();
-    saveStore();
-    toast(plural(u.fields, 'change') + ' submitted for review');
-    updateSaveBars();
+    if (submitting) return;
+    if (!confirm('Submit ' + plural(u.fields, 'change') + ' on ' + plural(u.assets, 'asset') + ' for review?\n\nAn admin will review each change and decide whether to apply it.')) return;
+    /* Only the changes not already sent (same shape as the review export, so review_tool.py reads them as-is) */
+    var payload = buildExport();
+    payload.changes = payload.changes.filter(function (c) {
+      var sv = (meta.submitted || {})[c.id];
+      return !sv || !Object.prototype.hasOwnProperty.call(sv, c.field) || !same(sv[c.field], c['new']);
+    });
+    submitting = true;
+    toast('Submitting…');
+    sendSubmission(payload).then(function () {
+      meta.submitted = {};
+      Object.keys(overlay.edits).forEach(function (id) { meta.submitted[id] = clone(overlay.edits[id]); });
+      meta.submittedAt = new Date().toISOString();
+      saveStore();
+      toast(plural(payload.changes.length, 'change') + ' submitted for review');
+    }).catch(function (e) {
+      if (window.console) console.error('Submit failed', e);
+      toast('Could not submit. Your changes are still saved here, so please try again in a moment.', true);
+    }).then(function () { submitting = false; updateSaveBars(); });
+  }
+  /* Send one submission (one row) to the Supabase "submissions" table. The key below is the public,
+     insert-only key: it can add rows but cannot read, change or delete any (enforced in the database). */
+  var SUBMIT_URL = 'https://qrgflibvbcxsvhwphmue.supabase.co/rest/v1/submissions';
+  var SUBMIT_KEY = 'sb_publishable_J4mJ6KjMtoKRSb6JH7MheA_EUYUAqY1';
+  var submitting = false;
+  function sendSubmission(p) {
+    return fetch(SUBMIT_URL, {
+      method: 'POST',
+      headers: { 'apikey': SUBMIT_KEY, 'Authorization': 'Bearer ' + SUBMIT_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify({
+        data_version: p.baseVersion + (p.assetsHash ? ':' + p.assetsHash : ''),
+        change_count: p.changes.length,
+        changes: p.changes,
+        starred: p.starred && p.starred.length ? p.starred : null
+      })
+    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
   }
   /* Mark assets in the Edit Assets list that have staged (unsaved) changes */
   function markStaged(id) {
