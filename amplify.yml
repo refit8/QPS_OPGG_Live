@@ -1,6 +1,6 @@
-# Amplify Hosting build spec for a Next.js app.
-# The portal itself is plain HTML/JS/CSS. `npm run build` first copies the files the portal
-# loads into public/ (see scripts/prepare-public.mjs), then runs `next build`.
+# Amplify Hosting build spec for the static portal.
+# The portal itself is plain HTML/JS/CSS. `npm run build` copies the files the portal
+# loads into dist/ (see scripts/prepare-public.mjs); dist/ is what gets hosted.
 # If the portal starts loading a new file or folder, add it to ITEMS in that script.
 version: 1
 frontend:
@@ -12,10 +12,9 @@ frontend:
       commands:
         - npm run build
   artifacts:
-    baseDirectory: .next
+    baseDirectory: dist
     files:
       - '**/*'
   cache:
     paths:
       - node_modules/**/*
-      - .next/cache/**/*
