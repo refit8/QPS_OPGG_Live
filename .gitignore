@@ -35,3 +35,8 @@ dist/
 # Local photo-blur tool, not part of the project
 data/images/Face Blur/
 data/images/Face Blur.lnk
+
+# Next.js / Node (generated)
+node_modules/
+.next/
+public/
