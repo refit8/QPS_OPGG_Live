@@ -26,9 +26,20 @@ then visit `http://localhost:3000/opgg-bri-portal.html`.
 
 ## Deploying
 
-No build step — `amplify.yml` in this repo tells AWS Amplify Hosting to skip the build phase
-and publish the repo contents as-is. Connect this repo to an Amplify app and it will deploy on
-every push to the connected branch.
+The portal itself is plain HTML/JS/CSS, but it is wrapped in a minimal Next.js project so that
+AWS Amplify Hosting can build it from the repo (no prebuilt files).
+
+- `npm run build` first runs `scripts/prepare-public.mjs`, which copies the files the portal loads
+  into `public/` (generated and git-ignored; edit the originals in the repo root), then runs
+  `next build`. If the portal starts loading a new file or folder, add it to `ITEMS` in that script.
+- `next.config.js` redirects `/` to `/opgg-bri-portal.html`.
+- `proxy.js` works around Next.js's production server returning 404 for photos with a comma in
+  the filename.
+- `amplify.yml` runs `npm ci` then `npm run build`. Connect this repo to an Amplify app (Next.js
+  / SSR hosting) and it will deploy on every push to the connected branch.
+
+To test as Amplify will run it: `npm run build`, then `npm start`, and open `http://localhost:3000`.
+(`npx serve` no longer reproduces the deployed site.)
 
 ## Structure
 
