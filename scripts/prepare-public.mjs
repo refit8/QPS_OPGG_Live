@@ -1,6 +1,7 @@
-// Copies the files the portal loads into public/, which Next.js serves as-is at the site root.
-// Runs automatically before `npm run dev` and `npm run build`. public/ is generated, so it is
-// git-ignored: edit the originals in the repo root, never the copies in public/.
+// Copies the files the portal loads into an output folder: public/ by default (served as-is by
+// Next.js), or the folder named on the command line. `npm run build` uses `dist`, the static site
+// that Amplify publishes. The output folder is generated and git-ignored: edit the originals in
+// the repo root, never the copies.
 //
 // Only the files listed here are published. Working files (Python tools, backups, review logs,
 // PLANS.md, TRANSFER.md, old Chifley data) are deliberately left out.
@@ -28,22 +29,23 @@ const REQUIRED = [
   'Refit8_dashboard_mockup/shared.css',
 ];
 
-rmSync('public', { recursive: true, force: true });
-mkdirSync('public', { recursive: true });
+const OUT = process.argv[2] || 'public';
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
 
 for (const item of ITEMS) {
   if (!existsSync(item)) { console.error(`Missing: ${item}`); process.exit(1); }
-  cpSync(item, `public/${item}`, { recursive: true });
+  cpSync(item, `${OUT}/${item}`, { recursive: true });
 }
 for (const item of REQUIRED) {
-  if (!existsSync(`public/${item}`)) { console.error(`Required file missing from public/: ${item}`); process.exit(1); }
+  if (!existsSync(`${OUT}/${item}`)) { console.error(`Required file missing from ${OUT}/: ${item}`); process.exit(1); }
 }
-console.log(`prepare-public: copied ${ITEMS.length} items into public/`);
+console.log(`prepare-public: copied ${ITEMS.length} items into ${OUT}/`);
 
-// ── Shrink the asset photos in public/ (the originals in the repo are left untouched) ──
+// ── Shrink the asset photos in the output folder (the originals in the repo are left untouched) ──
 // Amplify limits a Next.js deployment to about 220 MB, and the full-size photos are ~500 MB.
 // Same filenames and formats (assets.json refers to them by name), just resized and recompressed.
-const PHOTO_DIR = 'public/data/images/images_assets';
+const PHOTO_DIR = `${OUT}/data/images/images_assets`;
 const MAX_EDGE = 1400;   // longest side in px; plenty for the detail panel and gallery
 const MB = (n) => (n / 1048576).toFixed(0);
 const dirSize = (d) => readdirSync(d).reduce((t, f) => t + statSync(join(d, f)).size, 0);
