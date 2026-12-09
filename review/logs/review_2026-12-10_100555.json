@@ -1,0 +1,64 @@
+{
+  "appliedAt": "2026-12-10T10:05:55",
+  "sources": [
+    "20261210_0936.json · submitted 2026-12-09 04:31 UTC · 1a6a73f1",
+    "20261210_0936.json · submitted 2026-12-08 05:39 UTC · 6289825b",
+    "20261210_0936.json · submitted 2026-12-09 00:18 UTC · 67765dcf",
+    "20261210_0936.json · submitted 2026-12-08 05:36 UTC · 927d3269"
+  ],
+  "backup": "C:\\Users\\willa\\CodeDev\\opgg-bri-pilot\\review\\backups\\assets_before_review_2026-12-10_100555.json",
+  "accepted": [
+    {
+      "id": "a2ae896d-b985-4984-a8c3-cb25f8d24ce2",
+      "title": "Carpet Tile - Grey",
+      "field": "notes.workshop",
+      "old": null,
+      "new": "Spec - Interface - Asana - Cobra 1034001.",
+      "current": null
+    },
+    {
+      "id": "dbe0ccb7-f35d-4e56-ab9f-d511e9b11edd",
+      "title": "Ceiling Tile",
+      "field": "notes.workshop",
+      "old": "Confirm if being retained otherwise update pathway to remanufacture (National Ceiling Systems) pending testing results otherwise to dispose.",
+      "new": "Partially retained  - approx 125 sqm.  Confirm if being retained otherwise update pathway to remanufacture (National Ceiling Systems) pending testing results otherwise to dispose.",
+      "current": "Confirm if being retained otherwise update pathway to remanufacture (National Ceiling Systems) pending testing results otherwise to dispose."
+    }
+  ],
+  "rejected": [
+    {
+      "id": "5f9abe11-c181-4e09-8386-14fd1f3c5a9b",
+      "title": "Workstation Pod - Mounted Pedestal Drawers",
+      "field": "location",
+      "old": null,
+      "new": "BBB",
+      "current": null
+    },
+    {
+      "id": "5f9abe11-c181-4e09-8386-14fd1f3c5a9b",
+      "title": "Workstation Pod - Mounted Pedestal Drawers",
+      "field": "location",
+      "old": null,
+      "new": "BBBB",
+      "current": null
+    },
+    {
+      "id": "ce0e7cba-8b7f-4706-b7d7-b1a8ea3db81f",
+      "title": "ZIP Tap - 2-in-1",
+      "field": "location",
+      "old": null,
+      "new": "AAA",
+      "current": null
+    },
+    {
+      "id": "ce0e7cba-8b7f-4706-b7d7-b1a8ea3db81f",
+      "title": "ZIP Tap - 2-in-1",
+      "field": "location",
+      "old": null,
+      "new": "AAAA",
+      "current": null
+    }
+  ],
+  "starredByReviewers": [],
+  "skipped": []
+}

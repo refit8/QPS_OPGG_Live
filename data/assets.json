@@ -102,7 +102,7 @@
     "location": null,
     "notes": {
       "audit": "Dimensions TBC from scan. Consistent throughout entire level except atrium.",
-      "workshop": "Confirm if being retained otherwise update pathway to remanufacture (National Ceiling Systems) pending testing results otherwise to dispose."
+      "workshop": "Partially retained  - approx 125 sqm.  Confirm if being retained otherwise update pathway to remanufacture (National Ceiling Systems) pending testing results otherwise to dispose."
     },
     "embodiedCarbon": {
       "perUnit": null,
@@ -5355,7 +5355,7 @@
     "location": null,
     "notes": {
       "audit": "Interface - Glasbac\n\n*QTY includes path around atrium and circulation",
-      "workshop": null
+      "workshop": "Spec - Interface - Asana - Cobra 1034001."
     },
     "embodiedCarbon": {
       "perUnit": null,
