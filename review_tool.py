@@ -59,6 +59,7 @@ LIST_FIELDS = {"pathway.partners", "pathway.partnersSupplementary"}
 PATHWAYS = {"Retain", "Reuse", "Adaptive Reuse", "Refurbish", "Remanufacture",
             "Rehome", "Stewardship", "Recycle", "Dispose"}
 FORMAT = "opgg-review-changes"
+COMPLETE_DIR = "Complete"   # reviewed files are moved into <submissions folder>/Complete
 
 
 def get_path(obj, path):
@@ -119,11 +120,42 @@ def register(app, load, save, data_path: Path):
     def file_hash():
         return hashlib.sha256(Path(data_path).read_bytes()).hexdigest()[:16]
 
-    def read_doc(path):
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-        if not isinstance(doc, dict) or doc.get("format") != FORMAT or not isinstance(doc.get("changes"), list):
-            raise ValueError("not a review changes file")
-        return doc
+    def parse_docs(j, name):
+        """Turn parsed JSON into [(source name, doc)].
+        Accepts (1) an old-style reviewer export (format opgg-review-changes), or
+        (2) a raw export of the Supabase `submissions` table (a list of rows). Each pending row
+        becomes its own source, named by its submission date, so cards show which submission
+        they came from. Rows already marked accepted/rejected are skipped."""
+        if isinstance(j, dict):
+            if j.get("format") != FORMAT or not isinstance(j.get("changes"), list):
+                raise ValueError("not a review changes file")
+            return [(name, j)]
+        if isinstance(j, list) and j and all(isinstance(r, dict) and "changes" in r and "submitted_at" in r for r in j):
+            out = []
+            for r in j:
+                if r.get("status") not in (None, "pending"):
+                    continue
+                ch = r["changes"]
+                if isinstance(ch, str):          # the dashboard export stores the JSON as text
+                    ch = json.loads(ch)
+                if not isinstance(ch, list):
+                    raise ValueError("a submission row has no readable changes list")
+                st = r.get("starred")
+                if isinstance(st, str):
+                    st = json.loads(st)
+                when = str(r["submitted_at"])[:16]
+                label = f"{name} · submitted {when} UTC · {str(r.get('id') or '')[:8]}"
+                out.append((label, {"format": FORMAT, "exportedAt": r["submitted_at"],
+                                    "baseVersion": r.get("data_version"), "changes": ch,
+                                    "starred": st or []}))
+            if not out:
+                raise ValueError("no pending submissions in this export")
+            return out
+        raise ValueError("not a review changes file or a submissions export")
+
+    def read_docs(path):
+        j = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return parse_docs(j, Path(path).name)
 
     @app.route("/api/review/scan")
     def review_scan():
@@ -132,13 +164,17 @@ def register(app, load, save, data_path: Path):
             return jsonify({"error": f"Folder not found: {folder}"}), 400
         out = []
         for p in sorted(folder.rglob("*.json")):
+            if COMPLETE_DIR in p.relative_to(folder).parts[:-1]:
+                continue    # already reviewed
             try:
-                d = read_doc(p)
+                ds = [d for _, d in read_docs(p)]
             except Exception:
                 continue
-            out.append({"path": str(p), "name": str(p.relative_to(folder)), "exportedAt": d.get("exportedAt"),
-                        "baseVersion": d.get("baseVersion"), "count": len(d["changes"]),
-                        "stars": len(d.get("starred") or []),
+            out.append({"path": str(p), "name": str(p.relative_to(folder)),
+                        "exportedAt": max(str(d.get("exportedAt") or "") for d in ds),
+                        "baseVersion": ds[0].get("baseVersion") if len(ds) == 1 else f"{len(ds)} submissions",
+                        "count": sum(len(d["changes"]) for d in ds),
+                        "stars": sum(len(d.get("starred") or []) for d in ds),
                         "mtime": p.stat().st_mtime})
         out.sort(key=lambda x: x.get("exportedAt") or "", reverse=True)
         return jsonify(out)
@@ -149,15 +185,12 @@ def register(app, load, save, data_path: Path):
         docs, errors = [], []
         for p in body.get("paths") or []:
             try:
-                docs.append((Path(p).name, read_doc(p)))
+                docs.extend(read_docs(p))
             except Exception as e:
                 errors.append(f"{Path(p).name}: {e}")
         for d in body.get("docs") or []:
             try:
-                j = d.get("json")
-                if not isinstance(j, dict) or j.get("format") != FORMAT or not isinstance(j.get("changes"), list):
-                    raise ValueError("not a review changes file")
-                docs.append((d.get("name") or "uploaded file", j))
+                docs.extend(parse_docs(d.get("json"), d.get("name") or "uploaded file"))
             except Exception as e:
                 errors.append(f"{d.get('name')}: {e}")
         if not docs:
@@ -285,8 +318,30 @@ def register(app, load, save, data_path: Path):
                "skipped": body.get("skipped") or []}
         logp = review_dir / "logs" / f"review_{ts}.json"
         logp.write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        # Tidy up: move fully reviewed files into a "Complete" subfolder next to them.
+        # Files stay where they are if any change was skipped (so they can be finished later).
+        moved, kept = [], []
+        for p in body.get("paths") or []:
+            src = Path(p)
+            try:
+                if not src.is_file() or src.suffix.lower() != ".json" or src.parent.name == COMPLETE_DIR:
+                    continue
+                if log["skipped"]:
+                    kept.append(src.name)
+                    continue
+                dest_dir = src.parent / COMPLETE_DIR
+                dest_dir.mkdir(exist_ok=True)
+                dest = dest_dir / src.name
+                if dest.exists():
+                    dest = dest_dir / f"{src.stem}_{ts}{src.suffix}"
+                shutil.move(str(src), str(dest))
+                moved.append(src.name)
+            except Exception:
+                kept.append(src.name)   # a locked/synced file: leave it, the apply itself already succeeded
         return jsonify({"ok": True, "applied": len(accepted), "rejected": len(log["rejected"]),
-                        "skipped": len(log["skipped"]), "backup": str(backup), "log": str(logp)})
+                        "skipped": len(log["skipped"]), "backup": str(backup), "log": str(logp),
+                        "movedFiles": moved, "keptFiles": kept})
 
     @app.route("/review")
     def review_page():
@@ -374,7 +429,7 @@ REVIEW_HTML = r"""<!DOCTYPE html>
 </main>
 
 <script>
-let items = [], idx = 0, dec = {}, files = [], sources = [], starList = [];
+let items = [], idx = 0, dec = {}, files = [], sources = [], starList = [], loadedPaths = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 try { $('dir').value = localStorage.getItem('r8-sub-dir') || ''; } catch(e) {}
@@ -404,7 +459,7 @@ async function analyse() {
   const r = await fetch('/api/review/analyse', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paths, docs})});
   const j = await r.json();
   if (!r.ok) { $('loadmsg').textContent = j.error; $('loadmsg').className = 'msg err'; return; }
-  sources = j.files.map(f => f.name);
+  sources = j.files.map(f => f.name); loadedPaths = paths;
   items = j.items; starList = j.starred || [];
   renderStars();
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('r8-sub-dec') || '{}'); } catch(e) {}
@@ -531,12 +586,14 @@ async function apply() {
   $('apply').disabled = true;
   const r = await fetch('/api/review/apply', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
     accepted: pick(i => dec[i.key] === 'accept'), rejected: pick(i => dec[i.key] === 'reject'),
-    skipped: pick(i => !dec[i.key] || dec[i.key] === 'skip'), sources,
+    skipped: pick(i => !dec[i.key] || dec[i.key] === 'skip'), sources, paths: loadedPaths,
     starred: starList.map(s => ({id: s.id, title: s.title, quantity: s.quantity, unit: s.unit}))})});
   const j = await r.json(), m = $('applymsg');
   if (!r.ok) { m.className = 'msg err'; m.textContent = j.error; $('apply').disabled = false; return; }
   m.className = 'msg ok';
-  m.innerHTML = 'Applied ' + j.applied + ' change(s) to assets.json.<br>Backup: ' + esc(j.backup) + '<br>Log: ' + esc(j.log);
+  m.innerHTML = 'Applied ' + j.applied + ' change(s) to assets.json.<br>Backup: ' + esc(j.backup) + '<br>Log: ' + esc(j.log) +
+    (j.movedFiles && j.movedFiles.length ? '<br>Moved to Complete: ' + j.movedFiles.map(esc).join(', ') : '') +
+    (j.keptFiles && j.keptFiles.length ? '<br>Left in place (some changes were skipped): ' + j.keptFiles.map(esc).join(', ') : '');
   try { localStorage.removeItem('r8-sub-dec'); } catch(e) {}
 }
 </script>
